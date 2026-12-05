@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">META AUTO PRO</string>
+    <string name="tab_runner">Runner</string>
+    <string name="tab_extensions">Extensions</string>
+    <string name="tab_vault">Vault</string>
+    <string name="start_task">Start</string>
+    <string name="stop_task">Stop</string>
+    <string name="export_xlsx">Export XLSX</string>
+    <string name="clear_saved">Clear All</string>
+</resources>
