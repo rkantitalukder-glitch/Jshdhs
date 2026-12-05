@@ -1904,6 +1904,44 @@ class AutomationReliabilityRobolectricTest {
             )
         )
     }
+
+    @Test
+    fun `muse log into muse card and strict base32 secret extraction behave accurately`() {
+        assertTrue(
+            com.example.automation.WebViewAutomationEngine.isMuseMetaSignUpCardSnapshot(
+                url = "https://muse.ai/",
+                lowerBody = "muse log into muse jack turner s******y@m****.site log in use another account",
+                visibleButtonTexts = listOf("Log in", "Use another account")
+            )
+        )
+        assertTrue(com.example.automation.WebViewAutomationEngine.isExactMuseSignUpButtonLabel("Log in"))
+        assertTrue(com.example.automation.WebViewAutomationEngine.isExactMuseSignUpButtonLabel("Login"))
+        assertTrue(com.example.automation.WebViewAutomationEngine.isExactMuseSignUpButtonLabel("Sign up"))
+        assertFalse(com.example.automation.WebViewAutomationEngine.isExactMuseSignUpButtonLabel("Use another account"))
+
+        assertEquals(
+            "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+            com.example.automation.WebViewAutomationEngine.extractStrictBase32SecretCandidate(
+                "Copy key\nJBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP\nNext"
+            )
+        )
+        assertEquals(
+            "MFRGGZDFMZTWQ2LK",
+            com.example.automation.WebViewAutomationEngine.extractStrictBase32SecretCandidate(
+                "otpauth://totp/Meta:test@example.com?secret=MFRGGZDFMZTWQ2LK&issuer=Meta"
+            )
+        )
+        assertNull(
+            com.example.automation.WebViewAutomationEngine.extractStrictBase32SecretCandidate(
+                "Set up extra protection for your Meta Account or Connect device RS OJANTHA"
+            )
+        )
+        assertNull(
+            com.example.automation.WebViewAutomationEngine.extractStrictBase32SecretCandidate(
+                "This code isn't right. Please try again."
+            )
+        )
+    }
 }
 
 

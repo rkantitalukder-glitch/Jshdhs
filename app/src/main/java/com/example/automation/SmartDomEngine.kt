@@ -284,6 +284,10 @@ object SmartDomEngine {
               if (!topEl) return true;
               if (node === topEl || (node.contains && node.contains(topEl)) || (topEl.contains && topEl.contains(node))) return true;
               if (node.tagName === 'INPUT' && node.id && topEl.tagName === 'LABEL' && topEl.getAttribute('for') === node.id) return true;
+              try {
+                var tst = (topEl.ownerDocument && topEl.ownerDocument.defaultView ? topEl.ownerDocument.defaultView : window).getComputedStyle(topEl);
+                if (tst && (tst.pointerEvents === 'none' || parseFloat(tst.opacity || '1') <= 0.02)) return true;
+              } catch (e) {}
               return false;
             };
             var chosen = null;
