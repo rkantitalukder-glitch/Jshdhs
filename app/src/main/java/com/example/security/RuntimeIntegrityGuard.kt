@@ -100,20 +100,21 @@ class AndroidIntegrityEnvironment(
             val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
                 val signingInfo = info.signingInfo ?: return@runCatching emptyList()
-                if (signingInfo.hasMultipleSigners()) {
-                    signingInfo.apkContentsSigners.orEmpty()
-                } else {
-                    signingInfo.signingCertificateHistory.orEmpty()
+                buildList {
+                    signingInfo.apkContentsSigners?.let { addAll(it) }
+                    if (!signingInfo.hasMultipleSigners()) {
+                        signingInfo.signingCertificateHistory?.let { addAll(it) }
+                    }
                 }
             } else {
                 val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
-                info.signatures.orEmpty()
+                info.signatures.orEmpty().toList()
             }
 
             signatures.map { sig ->
                 val digest = MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
                 digest.joinToString("") { "%02x".format(it) }.lowercase(Locale.US)
-            }
+            }.distinct()
         }.getOrDefault(emptyList())
     }
 
@@ -126,7 +127,7 @@ class AndroidIntegrityEnvironment(
  */
 class RuntimeIntegrityGuard(
     private val env: IntegrityEnvironment,
-    private val expectedCertProvider: () -> String = { HostSegmentCodec.expectedCertSha256() }
+    private val expectedCertProvider: () -> String = { BuildCertDigest.expectedSha256() }
 ) {
     constructor(context: Context) : this(AndroidIntegrityEnvironment(context))
 

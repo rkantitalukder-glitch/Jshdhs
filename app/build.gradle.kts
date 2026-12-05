@@ -1,4 +1,9 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.ByteArrayInputStream
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.Locale
 
 plugins {
   alias(libs.plugins.android.application)
@@ -6,6 +11,102 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+}
+
+abstract class GenerateCertGuardTask : DefaultTask() {
+  @get:InputFile
+  @get:Optional
+  @get:PathSensitive(PathSensitivity.NONE)
+  abstract val keystoreFile: RegularFileProperty
+
+  @get:InputFile
+  @get:Optional
+  @get:PathSensitive(PathSensitivity.NONE)
+  abstract val fallbackBase64File: RegularFileProperty
+
+  @get:Input
+  @get:Optional
+  abstract val storePasswordValue: Property<String>
+
+  @get:Input
+  abstract val keyAliasValue: Property<String>
+
+  @get:OutputDirectory
+  abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun generate() {
+    val ksFile = keystoreFile.orNull?.asFile?.takeIf { it.exists() && it.length() > 0L }
+    val b64File = fallbackBase64File.orNull?.asFile?.takeIf { it.exists() && it.length() > 0L }
+    val password = storePasswordValue.orNull?.toCharArray()
+    val alias = keyAliasValue.get()
+
+    val sha256Hex = when {
+      ksFile != null -> extractCertSha256(ksFile.readBytes(), password, alias)
+      b64File != null -> {
+        val cleaned = b64File.readText(Charsets.UTF_8).replace(Regex("\\s+"), "")
+        var raw = Base64.getDecoder().decode(cleaned)
+        if (raw.size >= 3 && raw[0] == 'M'.code.toByte() && raw[1] == 'I'.code.toByte() && raw[2] == 'I'.code.toByte()) {
+          raw = Base64.getDecoder().decode(raw)
+        }
+        extractCertSha256(raw, password, alias)
+      }
+      else -> error("No signing keystore available to compute BuildCertDigest")
+    }
+
+    val key = byteArrayOf(
+      0x7A.toByte(), 0x3D.toByte(), 0x91.toByte(),
+      0xC4.toByte(), 0x2F.toByte(), 0x58.toByte()
+    )
+    val plain = sha256Hex.lowercase(Locale.US).toByteArray(Charsets.UTF_8)
+    val encoded = ByteArray(plain.size) { i ->
+      val p = plain[i].toInt() and 0xFF
+      val k = key[i % key.size].toInt() and 0xFF
+      val salt = (i * 19 + 7) and 0xFF
+      (p xor k xor salt).toByte()
+    }
+
+    fun formatBytes(bytes: ByteArray): String =
+      bytes.joinToString(", ") { b -> "0x%02X.toByte()".format(b.toInt() and 0xFF) }
+
+    val outFile = outputDir.get().file("com/example/security/BuildCertDigest.kt").asFile
+    outFile.parentFile.mkdirs()
+    outFile.writeText(
+      """
+      package com.example.security
+
+      internal object BuildCertDigest {
+          private val K = byteArrayOf(${formatBytes(key)})
+          private val D = byteArrayOf(${formatBytes(encoded)})
+
+          fun expectedSha256(): String = HostSegmentCodec.withDecodedString(D, K) { it }
+      }
+      """.trimIndent() + "\n",
+      Charsets.UTF_8
+    )
+  }
+
+  private fun extractCertSha256(keystoreBytes: ByteArray, password: CharArray?, alias: String): String {
+    val types = listOf("PKCS12", KeyStore.getDefaultType(), "JKS").distinct()
+    var loaded: KeyStore? = null
+    for (type in types) {
+      val attempt = runCatching {
+        KeyStore.getInstance(type).apply {
+          ByteArrayInputStream(keystoreBytes).use { load(it, password) }
+        }
+      }.getOrNull()
+      if (attempt != null) {
+        loaded = attempt
+        break
+      }
+    }
+    val ks = loaded ?: error("Unable to load signing keystore")
+    val cert = ks.getCertificate(alias)
+      ?: ks.aliases().toList().firstOrNull()?.let { ks.getCertificate(it) }
+      ?: error("No signing certificate found in keystore for alias '$alias'")
+    val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+    return digest.joinToString("") { "%02x".format(it) }
+  }
 }
 
 android {
@@ -89,6 +190,33 @@ android {
   androidResources {
     localeFilters += "en"
     noCompress += listOf("onnx", "ort", "tflite")
+  }
+}
+
+androidComponents {
+  onVariants { variant ->
+    val isRelease = variant.name.contains("release", ignoreCase = true)
+    val signingName = if (isRelease) "release" else "debugConfig"
+    val signingCfg = android.signingConfigs.getByName(signingName)
+    val ksPath = signingCfg.storeFile
+    val fallbackB64 = rootProject.layout.projectDirectory.file("debug.keystore.base64").asFile
+    val taskCap = variant.name.replaceFirstChar { it.uppercaseChar() }
+
+    val certTask = tasks.register<GenerateCertGuardTask>("generate${taskCap}CertGuard") {
+      if (ksPath != null) {
+        keystoreFile.set(providers.provider {
+          ksPath.takeIf { it.exists() }?.let { rootProject.layout.projectDirectory.file(it.absolutePath) }
+        })
+      }
+      if (!isRelease) {
+        fallbackBase64File.set(providers.provider {
+          fallbackB64.takeIf { it.exists() }?.let { rootProject.layout.projectDirectory.file(it.absolutePath) }
+        })
+      }
+      storePasswordValue.set(signingCfg.storePassword)
+      keyAliasValue.set(signingCfg.keyAlias ?: if (isRelease) "upload" else "androiddebugkey")
+    }
+    variant.sources.kotlin?.addGeneratedSourceDirectory(certTask, GenerateCertGuardTask::outputDir)
   }
 }
 

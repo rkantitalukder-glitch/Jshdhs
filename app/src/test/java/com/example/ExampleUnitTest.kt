@@ -582,7 +582,10 @@ class ExampleUnitTest {
         )
         assertFalse(first == changedModel)
 
-        val expectedCert = "6b893e91dae8606c09ede8d202c6205456b64a60471b3b20a8003d28cc6901bc"
+        val generatedExpectedCert = com.example.security.BuildCertDigest.expectedSha256()
+        assertTrue(Regex("^[0-9a-f]{64}$").matches(generatedExpectedCert))
+
+        val expectedCert = generatedExpectedCert
         val cleanGuard = com.example.security.RuntimeIntegrityGuard(
             env = object : com.example.security.IntegrityEnvironment {
                 override fun isDebuggerAttached() = false
