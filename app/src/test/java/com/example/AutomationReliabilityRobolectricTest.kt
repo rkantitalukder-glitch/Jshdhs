@@ -1942,6 +1942,56 @@ class AutomationReliabilityRobolectricTest {
             )
         )
     }
+
+    @Test
+    fun `double logout cycle cap allows max two cycles and stops on third`() {
+        assertEquals(2, com.example.automation.WebViewAutomationEngine.MAX_LOGOUT_RELOGIN_CYCLES)
+        assertTrue(com.example.automation.WebViewAutomationEngine.canAttemptDoubleLogoutCycle(0))
+        assertTrue(com.example.automation.WebViewAutomationEngine.canAttemptDoubleLogoutCycle(1))
+        assertFalse(com.example.automation.WebViewAutomationEngine.canAttemptDoubleLogoutCycle(2))
+        assertFalse(com.example.automation.WebViewAutomationEngine.canAttemptDoubleLogoutCycle(3))
+    }
+
+    @Test
+    fun `accidental phone delete guard detects phone screens while allowing email delete screens`() {
+        assertTrue(
+            com.example.automation.WebViewAutomationEngine.isAccidentalPhoneDeleteScreen(
+                lowerBody = "manage mobile number +1 705-555-1234 confirmed delete number",
+                targetEmail = "user@example.com",
+                excludePhone = "+17055551234"
+            )
+        )
+        assertTrue(
+            com.example.automation.WebViewAutomationEngine.isAccidentalPhoneDeleteScreen(
+                lowerBody = "change who can see this number (705) 555-1234 confirmed",
+                targetEmail = "user@example.com",
+                excludePhone = "(705) 555-1234"
+            )
+        )
+        assertFalse(
+            com.example.automation.WebViewAutomationEngine.isAccidentalPhoneDeleteScreen(
+                lowerBody = "delete email address user@example.com confirm",
+                targetEmail = "user@example.com",
+                excludePhone = "+17055551234"
+            )
+        )
+    }
+
+    @Test
+    fun `smart dom engine enforces instant scrolling center inline and fuzzy token matching`() {
+        val runtimeJs = com.example.automation.SmartDomEngine.ENSURE_RUNTIME_JS
+        assertTrue(runtimeJs.contains("behavior: 'instant'"))
+        assertTrue(runtimeJs.contains("inline: 'center'"))
+        assertTrue(runtimeJs.contains("var stripPunct"))
+        assertFalse(runtimeJs.contains("behavior: 'smooth'"))
+
+        val clickJs = com.example.automation.SmartDomEngine.buildClickElementJs(
+            targets = listOf("Continue", "Log out")
+        )
+        assertTrue(clickJs.contains("scrollIntoSafeZone"))
+        assertTrue(clickJs.contains("findCandidate"))
+    }
 }
+
 
 

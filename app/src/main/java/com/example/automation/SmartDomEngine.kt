@@ -198,10 +198,7 @@ object SmartDomEngine {
           var isVisible = function(node) {
             var rect = getClippedRect(node);
             if (!rect) return false;
-            var vv = window.visualViewport;
-            var vw = (vv && vv.width > 0) ? vv.width : (window.innerWidth || 1080);
-            if (rect.right <= 1 || rect.left >= vw - 1) return false;
-            return true;
+            return rect.width >= 3 && rect.height >= 3;
           };
 
           var isEnabled = function(node) {
@@ -354,11 +351,13 @@ object SmartDomEngine {
             var rect = getClippedRect(node);
             if (!rect) return false;
             var vv = window.visualViewport;
+            var iw = (vv && vv.width > 0) ? vv.width : (window.innerWidth || 1080);
             var ih = (vv && vv.height > 0) ? vv.height : (window.innerHeight || 800);
-            var safeTop = ih < 520 ? ih * 0.20 : ih * 0.16;
-            var safeBottom = ih < 520 ? ih * 0.80 : ih * 0.84;
+            var safeTop = ih < 520 ? ih * 0.16 : ih * 0.14;
+            var safeBottom = ih < 520 ? ih * 0.84 : ih * 0.86;
             var cy = (rect.top + rect.bottom) * 0.5;
-            if (rect.top >= 12 && rect.bottom <= ih - 12 && cy >= safeTop && cy <= safeBottom) {
+            var horizOk = rect.left >= 2 && rect.right <= iw - 2;
+            if (horizOk && rect.top >= 8 && rect.bottom <= ih - 8 && cy >= safeTop && cy <= safeBottom) {
               resetHorizontalDrift(node);
               return false;
             }
@@ -369,18 +368,27 @@ object SmartDomEngine {
               var curRect = getClippedRect(node);
               if (!curRect) break;
               var curCy = (curRect.top + curRect.bottom) * 0.5;
-              if (curRect.top >= 12 && curRect.bottom <= ih - 12 && curCy >= safeTop && curCy <= safeBottom) break;
+              var curHorizOk = curRect.left >= 2 && curRect.right <= iw - 2;
+              if (curHorizOk && curRect.top >= 8 && curRect.bottom <= ih - 8 && curCy >= safeTop && curCy <= safeBottom) break;
               var deltaY = curCy - (ih * 0.48);
-              if (Math.abs(deltaY) < 4) break;
+              if (Math.abs(deltaY) < 4) deltaY = 0;
               var cur = node.parentElement;
               var scrolledThisPass = false;
               while (cur && cur !== doc.body && cur !== doc.documentElement) {
                 try {
                   var st = win.getComputedStyle(cur);
-                  if (st && (st.overflowY === 'auto' || st.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 4) {
+                  if (deltaY !== 0 && st && (st.overflowY === 'auto' || st.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 4) {
                     var beforeTop = cur.scrollTop;
                     cur.scrollTop += deltaY;
                     if (Math.abs(cur.scrollTop - beforeTop) >= 2) {
+                      scrolledThisPass = true;
+                      movedAny = true;
+                    }
+                  }
+                  if (!curHorizOk && st && (st.overflowX === 'auto' || st.overflowX === 'scroll') && cur.scrollWidth > cur.clientWidth + 4) {
+                    var beforeLeft = cur.scrollLeft;
+                    cur.scrollLeft += ((curRect.left + curRect.right) * 0.5 - iw * 0.5);
+                    if (Math.abs(cur.scrollLeft - beforeLeft) >= 2) {
                       scrolledThisPass = true;
                       movedAny = true;
                     }
@@ -391,7 +399,7 @@ object SmartDomEngine {
               var curWin = doc.defaultView || window;
               for (var wf = 0; wf < 3 && curWin; wf++) {
                 var rAfter = getClippedRect(node);
-                if (rAfter && rAfter.top >= 12 && rAfter.bottom <= ih - 12) break;
+                if (rAfter && rAfter.top >= 8 && rAfter.bottom <= ih - 8 && rAfter.left >= 2 && rAfter.right <= iw - 2) break;
                 var dWin = rAfter ? ((rAfter.top + rAfter.bottom) * 0.5 - ih * 0.48) : deltaY;
                 var beforeWinY = curWin.scrollY || curWin.pageYOffset || 0;
                 try { curWin.scrollBy(0, dWin); } catch (e) {}
@@ -406,13 +414,16 @@ object SmartDomEngine {
               if (!scrolledThisPass) break;
             }
             var finalRect = getClippedRect(node);
-            if (!finalRect || finalRect.top < 10 || finalRect.bottom > ih - 10) {
+            if (!finalRect || finalRect.top < 8 || finalRect.bottom > ih - 8 || finalRect.left < 2 || finalRect.right > iw - 2) {
               try {
-                node.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+                node.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
                 movedAny = true;
               } catch (e) {}
             }
-            resetHorizontalDrift(node);
+            var afterCenterRect = getClippedRect(node);
+            if (afterCenterRect && afterCenterRect.left >= 0 && afterCenterRect.right <= iw) {
+              resetHorizontalDrift(node);
+            }
             return movedAny;
           };
 
@@ -420,7 +431,7 @@ object SmartDomEngine {
             var dir = (typeof direction === 'number' && direction < 0) ? -1 : 1;
             var vv = window.visualViewport;
             var ih = (vv && vv.height > 0) ? vv.height : (window.innerHeight || 800);
-            var stepPx = Math.max(96, Math.min(220, Math.floor(ih * 0.42))) * dir;
+            var stepPx = Math.max(96, Math.min(260, Math.floor(ih * 0.48))) * dir;
             var roots = getRoots();
             var scrollers = [];
             var seen = typeof Set !== 'undefined' ? new Set() : null;
@@ -452,7 +463,7 @@ object SmartDomEngine {
                 var prevTop = sc.scrollTop;
                 try {
                   if (typeof sc.scrollBy === 'function') {
-                    sc.scrollBy({ top: stepPx, left: 0, behavior: 'smooth' });
+                    sc.scrollBy({ top: stepPx, left: 0, behavior: 'instant' });
                   }
                 } catch (e) {}
                 if (Math.abs(sc.scrollTop - prevTop) < 2) {
@@ -465,7 +476,7 @@ object SmartDomEngine {
             var curY = window.scrollY || window.pageYOffset || (docEl ? docEl.scrollTop : 0) || 0;
             var maxScroll = docEl ? Math.max(0, (docEl.scrollHeight || 0) - ih) : 0;
             if ((dir > 0 && curY < maxScroll - 4) || (dir < 0 && curY > 4)) {
-              try { window.scrollBy({ top: stepPx, left: 0, behavior: 'smooth' }); } catch (e) { try { window.scrollBy(0, stepPx); } catch (e2) {} }
+              try { window.scrollBy({ top: stepPx, left: 0, behavior: 'instant' }); } catch (e) { try { window.scrollBy(0, stepPx); } catch (e2) {} }
               var nextY = window.scrollY || window.pageYOffset || (docEl ? docEl.scrollTop : 0) || 0;
               if (Math.abs(nextY - curY) < 2 && docEl) {
                 docEl.scrollTop = curY + stepPx;
@@ -588,6 +599,29 @@ object SmartDomEngine {
                   } catch (e) {}
                   p = p.parentElement;
                 }
+              }
+            }
+            var stripPunct = function(s) {
+              return normText(s).replace(/[?!.,:;'"()\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim();
+            };
+            for (var p = 0; p < targetList.length; p++) {
+              var t4 = targetList[p];
+              if (!t4) continue;
+              var looksCss = t4.indexOf('[') >= 0 || t4.indexOf('#') >= 0 || t4.indexOf('>') >= 0;
+              if (looksCss) continue;
+              var cleanNeedle = stripPunct(t4);
+              if (!cleanNeedle || cleanNeedle.length < 2) continue;
+              var tokens = cleanNeedle.split(' ').filter(function(w) { return w.length >= 2; });
+              if (tokens.length === 0) continue;
+              var fuzzyHits = interactive.filter(function(n) {
+                var lbl = stripPunct(getAccessibleName(n));
+                if (!lbl || lbl.length > cleanNeedle.length + 45) return false;
+                if (lbl === cleanNeedle) return true;
+                return tokens.every(function(tok) { return lbl.indexOf(tok) >= 0; });
+              });
+              if (fuzzyHits.length > 0) {
+                var bestFuzzy = pickBest(fuzzyHits, cleanNeedle);
+                return { node: bestFuzzy.node, matchedTarget: t4, confidence: bestFuzzy.score };
               }
             }
             return null;
@@ -749,7 +783,7 @@ object SmartDomEngine {
               var hit = readyState.hit || smart.findBestHitPoint(clickable);
               if (readyState.visible && readyState.enabled && (!readyState.onTop || !hit || !hit.onTop || hit.occludedBy === 'offscreen')) {
                 try {
-                  clickable.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+                  clickable.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
                   scrolled = true;
                 } catch (e) {}
                 readyState = smart.isClickReady(clickable);

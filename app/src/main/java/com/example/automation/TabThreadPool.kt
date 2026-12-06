@@ -135,33 +135,33 @@ class TabThreadPool(
                     totalRamBytes = totalRamBytes,
                     availableRamBytes = availableRamBytes,
                     isLowMemoryPressure = isLowMemoryPressure,
-                    staggerLaunchMs = 95L,
-                    pollIntervalMs = 1_100L,
-                    shimmerWaitMs = 520L,
-                    clickVerifyWaitMs = 115L,
-                    delayMultiplier = (0.62 + pressureBonus).coerceAtMost(0.76)
+                    staggerLaunchMs = 80L,
+                    pollIntervalMs = 850L,
+                    shimmerWaitMs = 380L,
+                    clickVerifyWaitMs = 90L,
+                    delayMultiplier = (0.50 + pressureBonus).coerceAtMost(0.64)
                 )
                 RamTier.MID_RAM -> DeviceRamProfile(
                     tier = tier,
                     totalRamBytes = totalRamBytes,
                     availableRamBytes = availableRamBytes,
                     isLowMemoryPressure = isLowMemoryPressure,
-                    staggerLaunchMs = 80L,
-                    pollIntervalMs = 900L,
-                    shimmerWaitMs = 360L,
-                    clickVerifyWaitMs = 80L,
-                    delayMultiplier = (0.48 + pressureBonus).coerceAtMost(0.64)
+                    staggerLaunchMs = 65L,
+                    pollIntervalMs = 700L,
+                    shimmerWaitMs = 280L,
+                    clickVerifyWaitMs = 65L,
+                    delayMultiplier = (0.38 + pressureBonus).coerceAtMost(0.52)
                 )
                 RamTier.HIGH_RAM -> DeviceRamProfile(
                     tier = tier,
                     totalRamBytes = totalRamBytes,
                     availableRamBytes = availableRamBytes,
                     isLowMemoryPressure = isLowMemoryPressure,
-                    staggerLaunchMs = 70L,
-                    pollIntervalMs = 750L,
-                    shimmerWaitMs = 260L,
-                    clickVerifyWaitMs = 55L,
-                    delayMultiplier = (0.36 + pressureBonus).coerceAtMost(0.52)
+                    staggerLaunchMs = 55L,
+                    pollIntervalMs = 600L,
+                    shimmerWaitMs = 200L,
+                    clickVerifyWaitMs = 45L,
+                    delayMultiplier = (0.28 + pressureBonus).coerceAtMost(0.40)
                 )
             }
         }
